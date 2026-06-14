@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>火星基地管理系统</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+body { background: #0a0e17; color: #e0e0e0; font-family: 'Segoe UI', system-ui, sans-serif; }
+.card { background: #141b2d; border: 1px solid #1e2a45; border-radius: 12px; padding: 20px; }
+.stat-value { font-size: 2rem; font-weight: 700; }
+.stat-label { font-size: 0.85rem; color: #8892b0; }
+.module-ok { color: #4ade80; }
+.module-warn { color: #fbbf24; }
+.module-error { color: #f87171; }
+.alert-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+.alert-INFO { background: #1e3a5f; color: #60a5fa; }
+.alert-WARNING { background: #5c4a1a; color: #fbbf24; }
+.alert-CRITICAL { background: #5c1a1a; color: #f87171; }
+.btn { padding: 8px 20px; border-radius: 8px; font-weight: 600; cursor: pointer; border: none; transition: all .2s; }
+.btn-primary { background: #c08a3e; color: #0a0e17; }
+.btn-primary:hover { background: #d4a86a; }
+.btn-secondary { background: #1e2a45; color: #e0e0e0; border: 1px solid #2a3a5c; }
+.btn-secondary:hover { background: #2a3a5c; }
+.btn-approve { background: #166534; color: #bbf7d0; }
+.btn-approve:hover { background: #15803d; }
+.btn-risky { background: #7c2d12; color: #fed7aa; }
+.btn-risky:hover { background: #9a3412; }
+.btn-warning { background: #5c4a1a; color: #fef3c7; }
+.btn-warning:hover { background: #713f12; }
+.progress-bar { height: 8px; border-radius: 4px; background: #1e2a45; overflow: hidden; }
+.progress-fill { height: 100%; border-radius: 4px; transition: width .5s; }
+input, select { background: #0d1524; border: 1px solid #1e2a45; border-radius: 8px; padding: 8px 12px; color: #e0e0e0; }
+input:focus, select:focus { outline: none; border-color: #c08a3e; }
+.modal-overlay { position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.75); display:flex; align-items:center; justify-content:center; z-index:50; }
+.modal-card { background: #141b2d; border: 1px solid #c08a3e; border-radius: 16px; padding: 28px; max-width: 600px; width: 90%; max-height: 80vh; overflow-y: auto; }
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: #0a0e17; }
+::-webkit-scrollbar-thumb { background: #1e2a45; border-radius: 3px; }
+.blink-warn { animation: blink 1s infinite; }
+@keyframes blink { 50% { opacity: 0.4; } }
+.goal-completed { color: #4ade80; text-decoration: line-through; opacity: 0.6; }
+.goal-failed { color: #f87171; text-decoration: line-through; opacity: 0.6; }
+.goal-active { color: #fbbf24; }
+</style>
+</head>
+<body>
+<div class="max-w-7xl mx-auto p-4 sm:p-6">
+  <!-- Header -->
+  <div class="flex items-center justify-between mb-4">
+    <div>
+      <h1 class="text-2xl font-bold text-white">&#9790; 火星基地</h1>
+      <p class="text-xs text-gray-500" id="subtitle">Tick #0 &middot; 10 名队员</p>
+    </div>
+    <div class="flex items-center gap-3">
+      <div class="text-center px-3 py-1 rounded-lg bg-gray-800">
+        <div class="text-xs text-gray-400">士气</div>
+        <div class="text-lg font-bold text-purple-400" id="s-morale">80</div>
+      </div>
+      <div class="text-center px-3 py-1 rounded-lg bg-gray-800">
+        <div class="text-xs text-gray-400">事件</div>
+        <div class="text-lg font-bold" id="s-events">0</div>
+      </div>
+      <div class="text-center px-3 py-1 rounded-lg bg-gray-800">
+        <div class="text-xs text-gray-400">目标</div>
+        <div class="text-lg font-bold text-green-400" id="s-goals">0/12</div>
+      </div>
+      <button class="btn btn-secondary text-sm" onclick="initSystem()">&#x21bb; 重置</button>
+      <button class="btn btn-primary" onclick="advanceTime()">&#x25B6; 推进 1h</button>
+    </div>
+  </div>
+
+  <!-- Status Cards -->
+  <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 mb-4" id="statCards">
+    <div class="card text-center py-3"><div class="stat-label">&#9889; 电力</div><div class="stat-value text-yellow-400" id="s-energy">--</div><div class="stat-label">kW</div></div>
+    <div class="card text-center py-3"><div class="stat-label">&#128167; 水量</div><div class="stat-value text-blue-400" id="s-water">--</div><div class="stat-label">L</div></div>
+    <div class="card text-center py-3"><div class="stat-label">&#127808; O&#x2082;</div><div class="stat-value" id="s-o2">--</div><div class="stat-label">%</div></div>
+    <div class="card text-center py-3"><div class="stat-label">&#127777; 温度</div><div class="stat-value" id="s-temp">--</div><div class="stat-label">&deg;C</div></div>
+    <div class="card text-center py-3"><div class="stat-label">&#9729; 气压</div><div class="stat-value" id="s-pressure">--</div><div class="stat-label">hPa</div></div>
+    <div class="card text-center py-3"><div class="stat-label">&#128170; 健康分</div><div class="stat-value" id="s-health">--</div><div class="stat-label">/100</div></div>
+  </div>
+
+  <!-- Goals bar -->
+  <div id="goalBar" class="flex gap-2 mb-4 overflow-x-auto pb-1"></div>
+
+  <!-- Robot Fleet -->
+  <div class="card mb-4">
+    <div class="flex items-center justify-between mb-2">
+      <h2 class="text-lg font-semibold text-white">&#129302; Optimus 机器人舰队</h2>
+      <span class="text-xs text-gray-500" id="robotSummary"></span>
+    </div>
+    <div id="robotPanel" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <p class="text-gray-500 text-sm col-span-4">加载中...</p>
+    </div>
+  </div>
+
+  <!-- Landing Ships -->
+  <div class="card mb-4" id="landingSection" style="display:none">
+    <div class="flex items-center justify-between mb-2">
+      <h2 class="text-lg font-semibold text-white">&#128640; SpaceX 着陆任务</h2>
+    </div>
+    <div id="landingPanel"><p class="text-gray-500 text-sm">暂无着陆任务</p></div>
+  </div>
+
+  <!-- Main Grid -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-4">
+    <div class="card lg:col-span-1">
+      <h2 class="text-lg font-semibold text-white mb-2">&#9889; 能源</h2>
+      <div id="energyPanel"><p class="text-gray-500 text-sm">加载中...</p></div>
+    </div>
+    <div class="card lg:col-span-1">
+      <h2 class="text-lg font-semibold text-white mb-2">&#128167; 水循环</h2>
+      <div id="waterPanel"><p class="text-gray-500 text-sm">加载中...</p></div>
+    </div>
+    <div class="card lg:col-span-1">
+      <h2 class="text-lg font-semibold text-white mb-2">&#127808; 大气</h2>
+      <div id="airPanel"><p class="text-gray-500 text-sm">加载中...</p></div>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-4">
+    <div class="card">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="text-lg font-semibold text-white">&#128230; 库存</h2>
+        <select id="invFilter" class="text-sm" onchange="loadInventory()"><option value="all">全部</option></select>
+      </div>
+      <div id="invPanel" class="max-h-48 overflow-y-auto text-sm"><p class="text-gray-500">加载中...</p></div>
+    </div>
+    <div class="card">
+      <h2 class="text-lg font-semibold text-white mb-2">&#128295; 设备</h2>
+      <div id="equipPanel" class="max-h-48 overflow-y-auto text-sm"><p class="text-gray-500">加载中...</p></div>
+    </div>
+  </div>
+
+  <!-- Alerts -->
+  <div class="card mb-4">
+    <div class="flex items-center justify-between mb-2">
+      <h2 class="text-lg font-semibold text-white">&#128276; 告警</h2>
+      <span class="text-xs text-gray-500" id="alertCount"></span>
+    </div>
+    <div id="alertPanel" class="max-h-32 overflow-y-auto text-sm"><p class="text-gray-500">暂无</p></div>
+  </div>
+
+  <!-- Event History -->
+  <div class="card">
+    <div class="flex items-center justify-between mb-2">
+      <h2 class="text-lg font-semibold text-white">&#128203; 事件记录</h2>
+    </div>
+    <div id="eventHistory" class="max-h-32 overflow-y-auto text-sm"><p class="text-gray-500">暂无</p></div>
+  </div>
+
+  <div class="text-center text-xs text-gray-600 mt-3">
+    <span id="statusMsg">就绪</span>
+  </div>
+</div>
+
+<!-- Event Modal -->
+<div id="eventModal" class="modal-overlay" style="display:none">
+  <div class="modal-card">
+    <div class="flex items-center gap-2 mb-3">
+      <span class="alert-badge alert-CRITICAL" id="modalSeverity">CRISIS</span>
+      <h2 class="text-xl font-bold text-white" id="modalTitle">事件标题</h2>
+    </div>
+    <p class="text-gray-300 mb-4" id="modalDesc">事件描述</p>
+    <div id="modalOptions" class="space-y-2"></div>
+    <button class="btn btn-secondary w-full mt-3 text-sm" onclick="closeEventModal()">稍后决定</button>
+  </div>
+</div>
+
+<script>
+const API = '';
+
+async function api(path, opts = {}) {
+  const r = await fetch(API + path, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts
+  });
+  if (!r.ok) { const e = await r.json().catch(() => ({detail: r.statusText})); throw new Error(e.detail || e.message || r.statusText); }
+  return r.json();
+}
+
+let activeEvents = [];
+let lastEventIds = new Set();
+let resolveCallbacks = 0;
+
+async function initSystem() {
+  document.getElementById('statusMsg').textContent = '初始化中...';
+  await api('/init', { method: 'POST', body: JSON.stringify({ crew_count: 10 }) });
+  document.getElementById('statusMsg').textContent = '已初始化';
+  await refreshAll();
+}
+
+async function refreshAll() {
+  try {
+    const status = await api('/status');
+    updateStats(status);
+    updateEnergy(status);
+    updateWater(status);
+    updateAir(status);
+    loadInventory();
+    loadEquipment();
+    loadAlerts();
+    loadGoals(status);
+    loadEventHistory();
+    loadRobots();
+    loadLandings();
+    loadPendingEvents();
+    document.getElementById('tickDisplay')?.remove();
+    document.getElementById('subtitle').textContent = `Tick #${status.tick_count || 0} \u00b7 ${status.crew_count || 10} 名队员`;
+    document.getElementById('s-morale').textContent = status.crew_morale ?? status.game_state?.crew_morale ?? 80;
+  } catch (e) {
+    document.getElementById('statusMsg').textContent = '\u274c ' + e.message;
+  }
+}
+
+function updateStats(s) {
+  setNum('s-energy', s.energy?.total_output_kw, 1);
+  setNum('s-water', s.water?.total_stored_l, 0);
+  setNum('s-o2', s.air?.oxygen_pct, 1);
+  setNum('s-temp', s.air?.temperature_c, 1);
+  setNum('s-pressure', s.air?.pressure_kpa, 0);
+  const hp = s.equipment?.health_score ?? (s.equipment ? 100 : '--');
+  setNum('s-health', hp, 0);
+}
+
+function setNum(id, v, dec) {
+  const el = document.getElementById(id);
+  if (typeof v !== 'number') { el.textContent = '--'; return; }
+  el.textContent = v.toFixed(dec);
+  el.className = 'stat-value ' + (v > 0 ? 'module-ok' : '');
+}
+
+function updateEnergy(s) {
+  const src = s.energy?.sources || [];
+  if (!src.length) { document.getElementById('energyPanel').innerHTML = '<p class="text-gray-500 text-sm">无数据</p>'; return; }
+  const html = src.map(sr => {
+    const pct = sr.capacity_kw ? ((sr.current_output_kw / sr.capacity_kw) * 100).toFixed(0) : 0;
+    return `<div class="flex justify-between py-0.5 border-b border-gray-800 text-sm"><span>${sr.name}</span><span>${sr.current_output_kw.toFixed(1)}/${sr.capacity_kw.toFixed(0)} kW <span class="text-gray-500 text-xs">${pct}%</span></span></div>`;
+  }).join('');
+  document.getElementById('energyPanel').innerHTML = html;
+}
+
+function updateWater(s) {
+  const tanks = s.water?.tanks || [];
+  if (!tanks.length) { document.getElementById('waterPanel').innerHTML = '<p class="text-gray-500 text-sm">无数据</p>'; return; }
+  const html = tanks.map(t => {
+    const pct = t.capacity_l ? ((t.current_volume_l / t.capacity_l) * 100).toFixed(0) : 0;
+    const c = pct > 50 ? '#4ade80' : pct > 20 ? '#fbbf24' : '#f87171';
+    return `<div class="mb-1.5"><div class="flex justify-between text-xs"><span>${t.name}</span><span>${t.current_volume_l.toFixed(0)}/${t.capacity_l.toFixed(0)} L</span></div><div class="progress-bar mt-0.5"><div class="progress-fill" style="width:${pct}%;background:${c}"></div></div></div>`;
+  }).join('');
+  document.getElementById('waterPanel').innerHTML = html;
+}
+
+function updateAir(s) {
+  const a = s.air || {};
+  const warn = (v, lo, hi) => (typeof v === 'number' && (v < lo || v > hi));
+  const items = [
+    {l:'O\u2082', v:a.oxygen_pct, u:'%', w:warn(a.oxygen_pct,19,21)},
+    {l:'CO\u2082', v:a.co2_percent, u:'%', w:warn(a.co2_percent,0,0.5)},
+    {l:'温度', v:a.temperature_c, u:'\u00b0C', w:warn(a.temperature_c,18,28)},
+    {l:'湿度', v:a.humidity_pct, u:'%'},
+    {l:'气压', v:a.pressure_kpa, u:'kPa', w:warn(a.pressure_kpa,95,105)},
+    {l:'AQI', v:a.air_quality_index, u:'', w:warn(a.air_quality_index,0,100)},
+  ];
+  document.getElementById('airPanel').innerHTML = items.map(i =>
+    `<div class="flex justify-between py-0.5 border-b border-gray-800 text-sm ${i.w ? 'text-yellow-400' : 'text-gray-200'}"><span>${i.l}</span><span>${typeof i.v === 'number' ? i.v.toFixed(1) : '--'}${i.u}</span></div>`
+  ).join('');
+}
+
+async function loadInventory() {
+  try {
+    const d = await api('/inventory/items');
+    const items = d.items || [];
+    const cats = [...new Set(items.map(i => i.category))];
+    const sel = document.getElementById('invFilter'); const cur = sel.value;
+    sel.innerHTML = '<option value="all">全部</option>' + cats.map(c => `<option value="${c}" ${c===cur?'selected':''}>${c}</option>`).join('');
+    const filtered = cur === 'all' ? items : items.filter(i => i.category === cur);
+    const html = filtered.map(i => {
+      const pct = i.max_capacity ? ((i.quantity / i.max_capacity) * 100).toFixed(0) : 0;
+      const c = i.is_low ? '#f87171' : pct > 50 ? '#4ade80' : '#fbbf24';
+      return `<div class="flex justify-between py-0.5 border-b border-gray-800 text-sm"><span title="${i.notes||''}">${i.name}</span><span>${i.quantity.toFixed(0)}/${i.max_capacity.toFixed(0)} <span style="color:${c}">${pct}%</span></span></div>`;
+    }).join('');
+    document.getElementById('invPanel').innerHTML = html;
+  } catch (e) { document.getElementById('invPanel').innerHTML = `<p class="text-red-400 text-sm">${e.message}</p>`; }
+}
+
+async function loadEquipment() {
+  try {
+    const d = await api('/equipment');
+    const eqs = d.equipment || [];
+    const html = eqs.map(e => {
+      const cls = e.status === 'operational' ? 'module-ok' : e.status === 'degraded' ? 'module-warn' : 'module-error';
+      const ov = e.maintenance_overdue ? ' <span class="text-red-400 text-xs">\u23f0</span>' : '';
+      return `<div class="flex justify-between py-0.5 border-b border-gray-800 text-sm"><span>${e.name}${ov}</span><span class="${cls}">${(e.health_score||0).toFixed(0)}%</span></div>`;
+    }).join('');
+    document.getElementById('equipPanel').innerHTML = html;
+  } catch (e) { document.getElementById('equipPanel').innerHTML = `<p class="text-red-400 text-sm">${e.message}</p>`; }
+}
+
+async function loadAlerts() {
+  try {
+    const d = await api('/alerts?limit=15');
+    const alerts = d.alerts || [];
+    document.getElementById('alertCount').textContent = alerts.length + ' 条';
+    document.getElementById('alertPanel').innerHTML = alerts.length
+      ? alerts.map(a => `<div class="flex items-start gap-2 py-0.5 border-b border-gray-800 text-sm"><span class="alert-badge alert-${a.level||'INFO'} shrink-0">${a.level||'INFO'}</span><span class="text-gray-300">${a.message||''}</span></div>`).join('')
+      : '<p class="text-gray-500 text-sm">一切正常</p>';
+  } catch (e) {}
+}
+
+// ── Goals ──
+async function loadGoals(s) {
+  try {
+    const d = s.game_state?.goals ? s.game_state : await api('/goals');
+    const goals = d.game_state?.goals || d.goals || [];
+    const active = goals.filter(g => g.status === 'active');
+    const completed = goals.filter(g => g.status === 'completed');
+    const failed = goals.filter(g => g.status === 'failed');
+    document.getElementById('s-goals').textContent = `${completed.length}/${goals.length}`;
+
+    const bar = document.getElementById('goalBar');
+    bar.innerHTML = goals.slice(0, 6).map(g => {
+      const cls = g.status === 'completed' ? 'goal-completed' : g.status === 'failed' ? 'goal-failed' : 'goal-active';
+      const pct = g.progress_pct || 0;
+      return `<div class="card py-2 px-3 text-xs shrink-0 ${cls}" style="min-width:140px" title="${g.description||''}">
+        <div class="font-medium truncate">${g.status === 'completed' ? '\u2713 ' : g.status === 'failed' ? '\u2717 ' : ''}${g.title}</div>
+        <div class="progress-bar mt-1"><div class="progress-fill ${g.status==='completed'?'bg-green-500':g.status==='failed'?'bg-red-500':'bg-yellow-500'}" style="width:${pct}%"></div></div>
+      </div>`;
+    }).join('');
+  } catch (e) {}
+}
+
+// ── Events ──
+async function loadPendingEvents() {
+  try {
+    const d = await api('/events/pending');
+    const events = d.pending || [];
+    document.getElementById('s-events').textContent = events.length;
+    document.getElementById('s-events').className = 'text-lg font-bold ' + (events.length ? 'text-red-400 blink-warn' : 'text-gray-400');
+
+    const newIds = new Set(events.map(e => e.id));
+    // Show modal for new events not seen before
+    for (const ev of events) {
+      if (!lastEventIds.has(ev.id)) {
+        showEventModal(ev);
+        break;
+      }
+    }
+    lastEventIds = newIds;
+    activeEvents = events;
+  } catch (e) {}
+}
+
+function showEventModal(event) {
+  const modal = document.getElementById('eventModal');
+  document.getElementById('modalSeverity').textContent = event.event_type?.toUpperCase() || 'CRISIS';
+  document.getElementById('modalSeverity').className = 'alert-badge alert-' + (event.severity === 'critical' ? 'CRITICAL' : event.severity === 'warning' ? 'WARNING' : 'INFO');
+  document.getElementById('modalTitle').textContent = event.title;
+  document.getElementById('modalDesc').textContent = event.description;
+
+  const optDiv = document.getElementById('modalOptions');
+  optDiv.innerHTML = (event.options || []).map((opt, i) => {
+    const btnClass = opt.is_risky ? 'btn-risky' : opt.inventory_effects && Object.keys(opt.inventory_effects).length ? 'btn-warning' : 'btn-approve';
+    const prob = opt.success_probability < 1 ? ` (成功率 ${Math.round(opt.success_probability*100)}%)` : '';
+    const eff = [];
+    if (opt.effects) for (const [k,v] of Object.entries(opt.effects)) { if (v) eff.push(`${k}: ${v>0?'+':''}${v}`); }
+    if (opt.inventory_effects) for (const [k,v] of Object.entries(opt.inventory_effects)) { if (v) eff.push(`${k}: ${v>0?'+':''}${v}`); }
+    if (opt.crew_morale_delta) eff.push(`士气: ${opt.crew_morale_delta>0?'+':''}${opt.crew_morale_delta}`);
+    return `<button class="btn ${btnClass} w-full text-left text-sm mb-1.5" onclick="decideEvent('${event.id}','${opt.id}')">
+      <div class="font-medium">${opt.label}${prob}</div>
+      <div class="text-xs opacity-80">${opt.description}${eff.length ? ' <span class="text-gray-400">[' + eff.join(', ') + ']</span>' : ''}</div>
+    </button>`;
+  }).join('');
+  modal.style.display = 'flex';
+}
+
+function closeEventModal() {
+  document.getElementById('eventModal').style.display = 'none';
+}
+
+async function decideEvent(eventId, optionId) {
+  closeEventModal();
+  try {
+    const r = await api('/events/decide', { method: 'POST', body: JSON.stringify({ event_id: eventId, option_id: optionId }) });
+    document.getElementById('statusMsg').textContent = r.result?.succeeded ? '\u2713 决策成功' : '\u2717 决策失败';
+    await refreshAll();
+  } catch (e) {
+    document.getElementById('statusMsg').textContent = '\u274c ' + e.message;
+  }
+}
+
+async function loadEventHistory() {
+  try {
+    const d = await api('/events/history?limit=10');
+    const events = d.events || [];
+    document.getElementById('eventHistory').innerHTML = events.length
+      ? events.reverse().map(e => `<div class="flex items-start gap-2 py-0.5 border-b border-gray-800 text-sm"><span class="text-gray-400 shrink-0">${e.event_type||''}</span><span class="text-gray-300">${e.title||''}</span><span class="text-gray-500 text-xs ml-auto">${e.resolved ? '\u2713' : ''}</span></div>`).join('')
+      : '<p class="text-gray-500 text-sm">暂无事件</p>';
+  } catch (e) {}
+}
+
+// ── Robots ──
+async function loadRobots() {
+  try {
+    const d = await api('/robots');
+    const robots = d.robots || [];
+    const active = robots.filter(r => r.status === 'operational' || r.status === 'nominal').length;
+    const charging = robots.filter(r => r.task === 'charging').length;
+    document.getElementById('robotSummary').textContent = `${active} 活跃 · ${charging} 充电 · ${robots.length} 总计`;
+
+    const panel = document.getElementById('robotPanel');
+    if (!robots.length) { panel.innerHTML = '<p class="text-gray-500 text-sm col-span-4">无机器人</p>'; return; }
+
+    panel.innerHTML = robots.map(r => {
+      const batteryPct = r.battery_capacity_kwh ? ((r.battery_kwh / r.battery_capacity_kwh) * 100).toFixed(0) : 0;
+      const batteryColor = batteryPct > 50 ? '#4ade80' : batteryPct > 20 ? '#fbbf24' : '#f87171';
+      const health = 100 - (r.degradation_pct || 0);
+      const healthColor = health > 70 ? '#4ade80' : health > 40 ? '#fbbf24' : '#f87171';
+      const taskName = { maintenance: '🔧', construction: '🏗️', eva: '🧑‍🚀', cargo: '📦', inspection: '🔍', science: '🔬', charging: '⚡', idle: '💤' }[r.task] || r.task;
+      const taskLabel = { maintenance: '维护', construction: '建造', eva: '舱外活动', cargo: '货运', inspection: '检查', science: '科研', charging: '充电中', idle: '待命' }[r.task] || r.task;
+
+      return `<div class="card py-3 px-4 text-sm border-l-4 ${r.status === 'operational' || r.status === 'nominal' ? 'border-green-500' : r.status === 'degraded' ? 'border-yellow-500' : 'border-red-500'}">
+        <div class="flex items-center justify-between mb-1">
+          <span class="font-semibold text-white">${r.name}</span>
+          <span class="text-xs text-gray-500">${r.model?.replace('optimus_', '') || ''}</span>
+        </div>
+        <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-xs mb-2">
+          <span>状态: <span class="${r.status === 'operational' || r.status === 'nominal' ? 'module-ok' : r.status === 'degraded' ? 'module-warn' : 'module-error'}">${r.status}</span></span>
+          <span>任务: ${taskName} ${taskLabel}</span>
+          <span>电量: <span style="color:${batteryColor}">${r.battery_kwh?.toFixed(1) || 0}/${r.battery_capacity_kwh?.toFixed(0) || 0} kWh</span></span>
+          <span>健康: <span style="color:${healthColor}">${health.toFixed(0)}%</span></span>
+        </div>
+        <div class="progress-bar mb-1"><div class="progress-fill" style="width:${batteryPct}%;background:${batteryColor}"></div></div>
+        ${r.task === 'charging' ? '' : r.task === 'idle' ? `<div class="flex gap-1 mt-1 flex-wrap">
+          <button class="btn text-xs py-1 px-2 ${r.needs_charge ? 'btn-danger' : 'btn-secondary'}" onclick="robotTask('${r.id}','maintenance')" ${r.needs_charge ? 'disabled' : ''}>🔧 维护</button>
+          <button class="btn text-xs py-1 px-2 btn-secondary" onclick="robotTask('${r.id}','inspection')" ${r.needs_charge ? 'disabled' : ''}>🔍 检查</button>
+          <button class="btn text-xs py-1 px-2 btn-warning" onclick="robotTask('${r.id}','cargo')" ${r.needs_charge ? 'disabled' : ''}>📦 货运</button>
+          <button class="btn text-xs py-1 px-2 btn-primary" onclick="robotCharge('${r.id}')">⚡ 充电</button>
+        </div>` : `<div class="text-xs text-gray-500 mt-1">进度: ${r.task_progress_pct?.toFixed(0) || 0}%</div>`}
+      </div>`;
+    }).join('');
+  } catch (e) { document.getElementById('robotPanel').innerHTML = `<p class="text-red-400 text-sm col-span-4">${e.message}</p>`; }
+}
+
+async function robotTask(id, task) {
+  try {
+    const r = await api(`/robots/${id}/task`, { method: 'POST', body: JSON.stringify({ task }) });
+    document.getElementById('statusMsg').textContent = `✓ ${r.robot_id} → ${r.task}`;
+    await loadRobots();
+  } catch (e) { document.getElementById('statusMsg').textContent = '❌ ' + e.message; }
+}
+
+async function robotCharge(id) {
+  try {
+    await api(`/robots/${id}/charge`, { method: 'POST' });
+    document.getElementById('statusMsg').textContent = `✓ ${id} 前往充电`;
+    await loadRobots();
+  } catch (e) { document.getElementById('statusMsg').textContent = '❌ ' + e.message; }
+}
+
+// ── Landings ──
+async function loadLandings() {
+  try {
+    const d = await api('/landings');
+    const ships = d.active_ships || [];
+    const log = d.landing_log || [];
+    const section = document.getElementById('landingSection');
+    if (!ships.length && !log.length) { section.style.display = 'none'; return; }
+    section.style.display = 'block';
+
+    const panel = document.getElementById('landingPanel');
+    const html = [...ships, ...log].slice(0, 5).map(s => {
+      const phaseLabel = { incoming: '🔄 进场中', landing: '🛬 着陆', unloading: '📦 卸货', departing: '🚀 离开', completed: '✅ 完成', crashed: '💥 坠毁' }[s.phase] || s.phase;
+      return `<div class="flex justify-between items-center py-1 border-b border-gray-800 text-sm">
+        <span>${s.name || s.id} ${phaseLabel}</span>
+        <span class="text-xs">燃料 ${s.fuel_remaining_pct?.toFixed(0) || 0}% · 损伤 ${s.damage_pct?.toFixed(0) || 0}%</span>
+      </div>`;
+    }).join('');
+    panel.innerHTML = html;
+  } catch (e) {}
+}
+
+// ── Advance Time ──
+async function advanceTime() {
+  document.getElementById('statusMsg').textContent = '推进中...';
+  try {
+    const r = await api('/tick', { method: 'POST', body: JSON.stringify({ hours: 1, ticks: 1 }) });
+    document.getElementById('statusMsg').textContent = `Tick #${r.tick} \u2713`;
+    await refreshAll();
+  } catch (e) {
+    document.getElementById('statusMsg').textContent = '\u274c ' + e.message;
+  }
+}
+
+// Auto-refresh every 15s
+setInterval(() => { refreshAll().catch(() => {}); }, 15000);
+
+// Check for pending events every 5s
+setInterval(async () => {
+  try { await loadPendingEvents(); } catch (e) {}
+}, 5000);
+
+refreshAll().catch(() => {
+  document.getElementById('statusMsg').innerHTML = '\u274c \u65e0\u6cd5\u8fde\u63a5 API\u3002\u8bf7\u786e\u4fdd API \u5df2\u542f\u52a8: <code class="text-yellow-400">uvicorn api:app --port 8000</code>';
+});
+</script>
+</body>
+</html>
