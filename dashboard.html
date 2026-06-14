@@ -214,12 +214,12 @@ async function refreshAll() {
 }
 
 function updateStats(s) {
-  setNum('s-energy', s.energy?.total_output_kw, 1);
+  setNum('s-energy', s.energy?.total_production_kw, 1);
   setNum('s-water', s.water?.total_stored_l, 0);
   setNum('s-o2', s.air?.oxygen_pct, 1);
   setNum('s-temp', s.air?.temperature_c, 1);
   setNum('s-pressure', s.air?.pressure_kpa, 0);
-  const hp = s.equipment?.health_score ?? (s.equipment ? 100 : '--');
+  const hp = s.equipment?.health_pct ?? (s.equipment ? 100 : '--');
   setNum('s-health', hp, 0);
 }
 
@@ -233,9 +233,10 @@ function setNum(id, v, dec) {
 function updateEnergy(s) {
   const src = s.energy?.sources || [];
   if (!src.length) { document.getElementById('energyPanel').innerHTML = '<p class="text-gray-500 text-sm">无数据</p>'; return; }
-  const html = src.map(sr => {
-    const pct = sr.capacity_kw ? ((sr.current_output_kw / sr.capacity_kw) * 100).toFixed(0) : 0;
-    return `<div class="flex justify-between py-0.5 border-b border-gray-800 text-sm"><span>${sr.name}</span><span>${sr.current_output_kw.toFixed(1)}/${sr.capacity_kw.toFixed(0)} kW <span class="text-gray-500 text-xs">${pct}%</span></span></div>`;
+    const html = src.map(sr => {
+    const cap = sr.rated_capacity_kw || sr.capacity_kw;
+    const pct = cap ? ((sr.current_output_kw / cap) * 100).toFixed(0) : 0;
+    return `<div class="flex justify-between py-0.5 border-b border-gray-800 text-sm"><span>${sr.name}</span><span>${(sr.current_output_kw||0).toFixed(1)}/${(cap||0).toFixed(0)} kW <span class="text-gray-500 text-xs">${pct}%</span></span></div>`;
   }).join('');
   document.getElementById('energyPanel').innerHTML = html;
 }
@@ -256,7 +257,7 @@ function updateAir(s) {
   const warn = (v, lo, hi) => (typeof v === 'number' && (v < lo || v > hi));
   const items = [
     {l:'O\u2082', v:a.oxygen_pct, u:'%', w:warn(a.oxygen_pct,19,21)},
-    {l:'CO\u2082', v:a.co2_percent, u:'%', w:warn(a.co2_percent,0,0.5)},
+    {l:'CO\u2082', v:a.co2_pct, u:'%', w:warn(a.co2_pct,0,0.5)},
     {l:'温度', v:a.temperature_c, u:'\u00b0C', w:warn(a.temperature_c,18,28)},
     {l:'湿度', v:a.humidity_pct, u:'%'},
     {l:'气压', v:a.pressure_kpa, u:'kPa', w:warn(a.pressure_kpa,95,105)},
@@ -291,7 +292,7 @@ async function loadEquipment() {
     const html = eqs.map(e => {
       const cls = e.status === 'operational' ? 'module-ok' : e.status === 'degraded' ? 'module-warn' : 'module-error';
       const ov = e.maintenance_overdue ? ' <span class="text-red-400 text-xs">\u23f0</span>' : '';
-      return `<div class="flex justify-between py-0.5 border-b border-gray-800 text-sm"><span>${e.name}${ov}</span><span class="${cls}">${(e.health_score||0).toFixed(0)}%</span></div>`;
+      return `<div class="flex justify-between py-0.5 border-b border-gray-800 text-sm"><span>${e.name}${ov}</span><span class="${cls}">${(e.health_pct||0).toFixed(0)}%</span></div>`;
     }).join('');
     document.getElementById('equipPanel').innerHTML = html;
   } catch (e) { document.getElementById('equipPanel').innerHTML = `<p class="text-red-400 text-sm">${e.message}</p>`; }
@@ -504,5 +505,6 @@ refreshAll().catch(() => {
   document.getElementById('statusMsg').innerHTML = '\u274c \u65e0\u6cd5\u8fde\u63a5 API\u3002\u8bf7\u786e\u4fdd API \u5df2\u542f\u52a8: <code class="text-yellow-400">uvicorn api:app --port 8000</code>';
 });
 </script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v833ccba57c9e4d2798f2e76cebdd09a11778172276447" integrity="sha512-57MDmcccJXYtNnH+ZiBwzC4jb2rvgVCEokYN+L/nLlmO8rfYT/gIpW2A569iJ/3b+0UEasghjuZH/ma3wIs/EQ==" data-cf-beacon='{"version":"2024.11.0","token":"56c8f414d8414ca29dcaf69880b82fca","r":1,"server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
 </body>
 </html>

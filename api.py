@@ -6,15 +6,17 @@ import uuid
 from typing import Any
 
 import pathlib
+from fastapi.responses import FileResponse
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from models import (
     SystemStatus, Alert, AlertLevel, ModuleStatus,
     PowerSource, WaterTank, InventoryItem, Equipment,
-    MaintenanceRecord, MaintenancePriority, ResourceCategory, GoalStatus,
+    MaintenanceRecord, MaintenancePriority, ResourceCategory,
+    GoalStatus, EquipmentCategory, Robot,
 )
 from core.engine import SimulationEngine
 from data.seed import (
@@ -38,7 +40,6 @@ app = FastAPI(
     version="1.0.0",
     description="API for monitoring and controlling a self-sufficient Mars base (10-100 crew).",
 )
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -47,17 +48,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
-_HERE = pathlib.Path(__file__).parent
-
-
 @app.get("/")
-def _index():
-    """Serve the dashboard UI."""
-    return FileResponse(str(_HERE / "dashboard.html"))
+async def serve_frontend():
+    return FileResponse(str(pathlib.Path(__file__).parent / "dashboard.html"))
 
 
-# ── Request / Response schemas ───────────────
 
 class InitRequest(BaseModel):
     crew_count: int = 10
